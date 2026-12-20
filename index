@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KiểmKêQR — Quét Mã Tài Sản</title>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: #f4f6f8; color: #0f172a; padding-bottom: 40px;
+    }
+    .header {
+      background: #fff; border-bottom: 1px solid #e2e8f0;
+      padding: 12px 16px; position: sticky; top: 0; z-index: 20;
+    }
+    .header-inner {
+      max-width: 580px; margin: 0 auto;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .brand { font-size: 17px; font-weight: 800; color: #0b5d6b; letter-spacing: -0.02em; }
+    .stats { font-size: 12px; color: #475569; font-variant-numeric: tabular-nums; text-align: right; }
+    .wrap { max-width: 580px; margin: 0 auto; padding: 12px; }
+    .tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+      background: #e2e8f0; padding: 4px; border-radius: 12px; margin-bottom: 12px;
+    }
+    .tab-btn {
+      min-height: 40px; border: 0; border-radius: 9px; font-size: 13px;
+      font-weight: 600; background: transparent; color: #475569; cursor: pointer;
+    }
+    .tab-btn.active { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .card {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 16px;
+      padding: 14px; margin-bottom: 12px;
+    }
+    .viewer {
+      position: relative; background: #0f172a; border-radius: 14px;
+      overflow: hidden; aspect-ratio: 4 / 3; display: flex;
+      align-items: center; justify-content: center;
+    }
+    video { width: 100%; height: 100%; object-fit: cover; display: none; }
+    .overlay {
+      pointer-events: none; position: absolute; inset: 0;
+      display: none; align-items: center; justify-content: center;
+    }
+    .frame {
+      position: relative; width: 60%; aspect-ratio: 1; max-width: 240px;
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.36); border-radius: 14px;
+    }
+    .corner {
+      position: absolute; width: 26px; height: 26px;
+      border-color: #ffffff; border-style: solid; border-width: 0;
+    }
+    .c-tl { top: 0; left: 0; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 12px; }
+    .c-tr { top: 0; right: 0; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 12px; }
+    .c-bl { bottom: 0; left: 0; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 12px; }
+    .c-br { bottom: 0; right: 0; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 12px; }
+    .frame.hit .corner { border-color: #34d399; }
+    .laser {
+      position: absolute; left: 8px; right: 8px; top: 8px; height: 2px;
+      background: linear-gradient(90deg, transparent, #22d3ee, transparent);
+      animation: scanMove 2s ease-in-out infinite;
+    }
+    @keyframes scanMove {
+      0%, 100% { transform: translateY(0); opacity: 0.7; }
+      50% { transform: translateY(190px); opacity: 1; }
+    }
+    .flash {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      padding: 9px 12px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      text-align: center; display: none; color: #fff;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25); z-index: 5;
+    }
+    .flash.ok { background: rgba(5,150,105,0.95); }
+    .flash.dup { background: rgba(217,119,6,0.95); }
+    .flash.err { background: rgba(220,38,38,0.95); }
+    .cam-controls {
+      position: absolute; bottom: 10px; left: 10px; right: 10px;
+      display: none; justify-content: space-between; gap: 8px; z-index: 5;
+    }
+    .cam-pill {
+      min-height: 36px; border: 0; border-radius: 10px; padding: 0 12px;
+      background: rgba(15,23,42,0.75); color: #fff; font-size: 12px; font-weight: 600;
+      cursor: pointer; backdrop-filter: blur(6px);
+    }
+    .cam-pill.on { background: #fbbf24; color: #0f172a; }
+    .placeholder { color: #e2e8f0; text-align: center; padding: 20px; font-size: 13px; line-height: 1.5; }
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    .btn {
+      flex: 1; min-height: 44px; border: 0; border-radius: 12px;
+      font-size: 14px; font-weight: 600; cursor: pointer; padding: 0 14px;
+    }
+    .btn-primary { background: #0b5d6b; color: #fff; }
+    .btn-dark { background: #0f172a; color: #fff; }
+    .btn-light { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
+    .zoom-row {
+      display: none; align-items: center; gap: 10px; margin-top: 10px;
+      font-size: 12px; color: #475569;
+    }
+    .zoom-row input[type=range] { flex: 1; accent-color: #0b5d6b; min-height: auto; padding: 0; border: 0; }
+    label { display: block; font-size: 12px; color: #475569; margin: 10px 0 4px; font-weight: 600; }
+    input, select {
+      width: 100%; min-height: 42px; border: 1px solid #cbd5e1; border-radius: 10px;
+      padding: 0 10px; font-size: 14px; background: #f8fafc;
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .badge-ok { color: #047857; font-weight: 700; }
+    .badge-dup { color: #b45309; font-weight: 700; }
+    .badge-err { color: #b91c1c; font-weight: 700; }
+    .meta { font-size: 13px; color: #334155; margin-top: 4px; line-height: 1.5; }
+    .mono { font-family: ui-monospace, monospace; }
+    .err-msg {
+      display: none; margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+      background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 13px;
+    }
+    .ok-msg {
+      display: none; margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+      background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 13px;
+    }
+    .upload-slot {
+      border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-top: 10px;
+    }
+    .upload-slot h3 { margin: 0; font-size: 15px; }
+    .upload-slot p { margin: 4px 0 10px; font-size: 12px; color: #64748b; }
+    .history-item { padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+    .history-item:last-child { border-bottom: 0; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-inner">
+      <div class="brand">KiểmKêQR</div>
+      <div class="stats" id="stats">Đang kết nối Sheets...</div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="tabs">
+      <button class="tab-btn active" id="tabScanBtn" onclick="switchTab('scan')">1. Quét mã (LIVE)</button>
+      <button class="tab-btn" id="tabExcelBtn" onclick="switchTab('excel')">2. Tải 3 file Excel</button>
+    </div>
+
+    <!-- TAB 1: QUÉT LIVE -->
+    <div id="tabScan">
+      <div class="card">
+        <div class="viewer" id="viewer" onclick="tapFocus()">
+          <video id="video" playsinline muted autoplay></video>
+          <div class="overlay" id="overlay">
+            <div class="frame" id="frame">
+              <span class="corner c-tl"></span>
+              <span class="corner c-tr"></span>
+              <span class="corner c-bl"></span>
+              <span class="corner c-br"></span>
+              <div class="laser"></div>
+            </div>
+          </div>
+          <div class="flash" id="flash"></div>
+          <div class="cam-controls" id="camControls">
+            <div style="display:flex;gap:6px">
+              <button class="cam-pill" id="btnTorch" style="display:none" onclick="event.stopPropagation();toggleTorch()">Đèn</button>
+              <button class="cam-pill" id="btnSwitchCam" style="display:none" onclick="event.stopPropagation();switchCamera()">Đổi cam</button>
+            </div>
+            <button class="cam-pill" onclick="event.stopPropagation();stopCamera()">Tắt camera</button>
+          </div>
+          <div class="placeholder" id="placeholder">
+            Nhấn <b>Bật máy quét LIVE</b> rồi hướng camera vào mã QR hoặc mã vạch.<br />
+            Tự động nhận diện liên tục, không cần bấm chụp.
+          </div>
+        </div>
+
+        <div class="zoom-row" id="zoomRow">
+          <span>Zoom</span>
+          <input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1" oninput="applyZoom(this.value)" />
+          <span class="mono" id="zoomVal">1.0×</span>
+        </div>
+
+        <div class="row" id="startRow">
+          <button class="btn btn-primary" onclick="startCamera()">Bật máy quét LIVE</button>
+          <button class="btn btn-light" style="flex:0 0 auto" onclick="document.getElementById('fileInput').click()">Quét ảnh</button>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="scanFromPhoto(this)" />
+        <div class="err-msg" id="errMsg"></div>
+
+        <div class="grid2">
+          <div>
+            <label>Người quét</label>
+            <input id="scannerName" placeholder="VD: Anh Minh" />
+          </div>
+          <div>
+            <label>Vị trí mặc định</label>
+            <input id="defaultLoc" placeholder="VD: Tầng 3 - P301" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <label style="margin-top:0">Nhập tay / Súng quét mã vạch</label>
+        <form class="row" style="margin-top:4px" onsubmit="submitManual(event)">
+          <input id="manualCode" class="mono" placeholder="VD: 3010101129001003" />
+          <button class="btn btn-dark" style="flex:0 0 auto" type="submit">Ghi nhận</button>
+        </form>
+      </div>
+
+      <div class="card" id="resultCard" style="display:none">
+        <div id="resStatus" style="font-size:14px"></div>
+        <div id="resName" style="font-size:16px;font-weight:700;margin-top:6px"></div>
+        <div class="meta" id="resMeta"></div>
+
+        <div class="grid2">
+          <div>
+            <label>Tình trạng</label>
+            <select id="editCond">
+              <option>Đang sử dụng</option>
+              <option>Tốt</option>
+              <option>Cần bảo trì</option>
+              <option>Hư hỏng</option>
+              <option>Chờ thanh lý</option>
+              <option>Mất / Thất lạc</option>
+            </select>
+          </div>
+          <div>
+            <label>Vị trí thực tế</label>
+            <input id="editLoc" />
+          </div>
+        </div>
+        <label>Ghi chú</label>
+        <input id="editNote" placeholder="Ghi chú kiểm kê..." />
+        <div class="row">
+          <button class="btn btn-primary" onclick="saveEdit()" id="btnSaveEdit">Lưu cập nhật</button>
+        </div>
+      </div>
+
+      <div class="card" id="historyCard" style="display:none">
+        <label style="margin-top:0">Vừa quét trên máy này</label>
+        <div id="historyList"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: TẢI 3 FILE EXCEL -->
+    <div id="tabExcel" style="display:none">
+      <div class="card">
+        <div style="font-size:14px;color:#334155;line-height:1.5">
+          Tải file <b>.xlsx / .xls / .csv</b> trực tiếp lên Google Sheets của bạn. Dữ liệu đã có sẽ tự động cập nhật.
+        </div>
+        <div class="upload-slot">
+          <h3>01. Danh sách TSCĐ (Tài sản cố định)</h3>
+          <p>Upload lại sẽ thay thế danh sách TSCĐ cũ.</p>
+          <button class="btn btn-primary" style="width:100%" onclick="pickExcel('TSCD')">Chọn file Excel TSCĐ</button>
+        </div>
+        <div class="upload-slot">
+          <h3>02. Danh sách CCDC (Công cụ dụng cụ)</h3>
+          <p>Upload lại sẽ thay thế danh sách CCDC cũ.</p>
+          <button class="btn btn-primary" style="width:100%" onclick="pickExcel('CCDC')">Chọn file Excel CCDC</button>
+        </div>
+        <div class="upload-slot">
+          <h3>03. File Scan có sẵn (không bắt buộc)</h3>
+          <p>Nếu chưa có, bỏ qua — khi quét app tự ghi nối tiếp vào tab Scan.</p>
+          <button class="btn btn-light" style="width:100%" onclick="pickExcel('Scan')">Chọn file Excel Scan</button>
+        </div>
+        <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelFile(this)" />
+        <div class="ok-msg" id="uploadOk"></div>
+        <div class="err-msg" id="uploadErr"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // >>> DÁN LINK https://script.google.com/macros/s/.../exec CỦA BẠN VÀO GIỮA 2 DẤU NHÁY DƯỚI ĐÂY <<<
+    const API_URL = 'DAN_LINK_SCRIPT_GOOGLE_EXEC_CUA_BAN_VAO_DAY';
+
+    let stream = null;
+    let rafId = null;
+    let busy = false;
+    let tick = 0;
+    let videoDevices = [];
+    let camIdx = 0;
+    let torchOn = false;
+    let lastRow = null;
+    let lastCode = '';
+    let lastTime = 0;
+    let targetExcelSheet = 'TSCD';
+    const localHistory = [];
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const detector = ('BarcodeDetector' in window) ? new BarcodeDetector() : null;
+
+    const scannerEl = document.getElementById('scannerName');
+    scannerEl.value = localStorage.getItem('scannerName') || '';
+    scannerEl.addEventListener('change', () => localStorage.setItem('scannerName', scannerEl.value));
+
+    async function callGas(body) {
+      if (!API_URL || API_URL.includes('DAN_LINK')) {
+        throw new Error('Bạn chưa dán link API_URL của Google Apps Script vào đầu file index.html.');
+      }
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (data && data.ok === false && data.error) throw new Error(data.error);
+      return data;
+    }
+
+    function refreshStats() {
+      if (!API_URL || API_URL.includes('https://script.google.com/macros/s/AKfycbxle9cUF-HKw0NArkUCgjWps3HwHVzQzeZnNq7S2EZA6cCO4anrvweeTMPAsRzTkyMF4Q/exec')) {
+        document.getElementById('stats').textContent = 'Chưa dán API_URL';
+        return;
+      }
+      fetch(API_URL + '?action=stats')
+        .then((r) => r.json())
+        .then((s) => {
+          document.getElementById('stats').textContent =
+            'TSCĐ: ' + s.tscdCount + ' · CCDC: ' + s.ccdcCount + ' · Scan: ' + s.scanCount;
+        })
+        .catch(() => {
+          document.getElementById('stats').textContent = 'Lỗi kết nối Sheets';
+        });
+    }
+    refreshStats();
+
+    function switchTab(tab) {
+      const isScan = tab === 'scan';
+      document.getElementById('tabScan').style.display = isScan ? 'block' : 'none';
+      document.getElementById('tabExcel').style.display = isScan ? 'none' : 'block';
+      document.getElementById('tabScanBtn').className = 'tab-btn' + (isScan ? ' active' : '');
+      document.getElementById('tabExcelBtn').className = 'tab-btn' + (!isScan ? ' active' : '');
+      if (!isScan && stream) stopCamera();
+    }
+
+    function beep(kind) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 60 : [80, 40, 80]);
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.connect(g); g.connect(ac.destination);
+        o.frequency.value = kind === 'ok' ? 1050 : kind === 'dup' ? 620 : 280;
+        g.gain.value = 0.12; o.start(); o.stop(ac.currentTime + 0.12);
+      } catch (e) {}
+    }
+
+    function showErr(msg) {
+      const el = document.getElementById('errMsg');
+      el.textContent = msg;
+      el.style.display = msg ? 'block' : 'none';
+    }
+
+    function showFlash(text, kind) {
+      const el = document.getElementById('flash');
+      const frame = document.getElementById('frame');
+      el.textContent = text;
+      el.className = 'flash ' + kind;
+      el.style.display = 'block';
+      if (kind === 'ok') frame.classList.add('hit');
+      clearTimeout(window._ft);
+      window._ft = setTimeout(() => {
+        el.style.display = 'none';
+        frame.classList.remove('hit');
+      }, 2200);
+    }
+
+    function getPaddedImageData(src, sx, sy, sw, sh, target, pad, boost) {
+      const scale = Math.min(1, target / Math.max(sw, sh));
+      const dw = Math.max(1, Math.round(sw * scale));
+      const dh = Math.max(1, Math.round(sh * scale));
+      canvas.width = dw + pad * 2;
+      canvas.height = dh + pad * 2;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(src, sx, sy, sw, sh, pad, pad, dw, dh);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      if (boost) {
+        const d = img.data;
+        let min = 255, max = 0;
+        for (let i = 0; i < d.length; i += 16) {
+          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (lum < min) min = lum;
+          if (lum > max) max = lum;
+        }
+        const span = Math.max(max - min, 24);
+        for (let i = 0; i < d.length; i += 4) {
+          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          let v = ((lum - min) / span) * 255;
+          v = v < 128 ? v * 0.5 : Math.min(255, v * 1.2 + 28);
+          d[i] = d[i + 1] = d[i + 2] = v;
+        }
+      }
+      return img;
+    }
+
+    async function decodeFrame(video) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      if (!vw || !vh) return null;
+      if (detector) {
+        try {
+          const hits = await detector.detect(video);
+          if (hits && hits[0] && hits[0].rawValue) return hits[0].rawValue.trim();
+        } catch (e) {}
+      }
+      if (typeof jsQR !== 'function') return null;
+      const mode = tick++ % 4;
+      let img;
+      if (mode === 0) {
+        const s = Math.min(vw, vh) * 0.56;
+        img = getPaddedImageData(video, (vw - s) / 2, (vh - s) / 2, s, s, 560, 34, false);
+      } else if (mode === 1) {
+        const s = Math.min(vw, vh) * 0.42;
+        img = getPaddedImageData(video, (vw - s) / 2, (vh - s) / 2, s, s, 520, 34, true);
+      } else if (mode === 2) {
+        img = getPaddedImageData(video, vw * 0.11, vh * 0.11, vw * 0.78, vh * 0.78, 720, 28, false);
+      } else {
+        img = getPaddedImageData(video, 0, 0, vw, vh, 860, 24, true);
+      }
+      const hit = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+      return hit && hit.data ? hit.data.trim() : null;
+    }
+
+    async function startCamera(deviceId) {
+      stopCamera();
+      showErr('');
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: deviceId
+            ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+            : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        });
+        const v = document.getElementById('video');
+        v.srcObject = stream;
+        await v.play();
+        v.style.display = 'block';
+        document.getElementById('overlay').style.display = 'flex';
+        document.getElementById('camControls').style.display = 'flex';
+        document.getElementById('placeholder').style.display = 'none';
+        document.getElementById('startRow').style.display = 'none';
+
+        const track = stream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === 'function') {
+          const caps = track.getCapabilities() || {};
+          document.getElementById('btnTorch').style.display = caps.torch ? 'inline-block' : 'none';
+          if (caps.zoom) {
+            const zRow = document.getElementById('zoomRow');
+            const zSl = document.getElementById('zoomSlider');
+            zSl.min = caps.zoom.min;
+            zSl.max = Math.min(caps.zoom.max, 5);
+            zSl.step = caps.zoom.step || 0.1;
+            zSl.value = Math.max(caps.zoom.min, 1);
+            document.getElementById('zoomVal').textContent = Number(zSl.value).toFixed(1) + '×';
+            zRow.style.display = 'flex';
+          }
+          if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }
+        }
+
+        try {
+          const all = await navigator.mediaDevices.enumerateDevices();
+          videoDevices = all.filter((d) => d.kind === 'videoinput');
+          document.getElementById('btnSwitchCam').style.display = videoDevices.length > 1 ? 'inline-block' : 'none';
+          const curId = track && track.getSettings && track.getSettings().deviceId;
+          const idx = videoDevices.findIndex((d) => d.deviceId === curId);
+          if (idx >= 0) camIdx = idx;
+        } catch (e) {}
+
+        let lastTick = 0;
+        const loop = (now) => {
+          if (!stream) return;
+          rafId = requestAnimationFrame(loop);
+          if (busy || now - lastTick < 65 || v.readyState < 2) return;
+          lastTick = now;
+          busy = true;
+          decodeFrame(v)
+            .then((code) => { if (code) handleCode(code, false); })
+            .finally(() => { busy = false; });
+        };
+        rafId = requestAnimationFrame(loop);
+      } catch (e) {
+        showErr('Không mở được camera. Hãy mở link bằng Safari/Chrome và bấm Cho phép Camera.');
+      }
+    }
+
+    function stopCamera() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+      torchOn = false;
+      document.getElementById('video').style.display = 'none';
+      document.getElementById('overlay').style.display = 'none';
+      document.getElementById('camControls').style.display = 'none';
+      document.getElementById('zoomRow').style.display = 'none';
+      document.getElementById('btnTorch').className = 'cam-pill';
+      document.getElementById('placeholder').style.display = 'block';
+      document.getElementById('startRow').style.display = 'flex';
+    }
+
+    function switchCamera() {
+      if (videoDevices.length < 2) return;
+      camIdx = (camIdx + 1) % videoDevices.length;
+      startCamera(videoDevices[camIdx].deviceId);
+    }
+
+    function toggleTorch() {
+      if (!stream) return;
+      const track = stream.getVideoTracks()[0];
+      torchOn = !torchOn;
+      track.applyConstraints({ advanced: [{ torch: torchOn }] })
+        .then(() => {
+          document.getElementById('btnTorch').className = torchOn ? 'cam-pill on' : 'cam-pill';
+          document.getElementById('btnTorch').textContent = torchOn ? 'Tắt đèn' : 'Đèn';
+        })
+        .catch(() => {});
+    }
+
+    function applyZoom(val) {
+      document.getElementById('zoomVal').textContent = Number(val).toFixed(1) + '×';
+      if (!stream) return;
+      const track = stream.getVideoTracks()[0];
+      track.applyConstraints({ advanced: [{ zoom: Number(val) }] }).catch(() => {});
+    }
+
+    function tapFocus() {
+      if (!stream) return;
+      const track = stream.getVideoTracks()[0];
+      if (track) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    }
+
+    async function scanFromPhoto(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      input.value = '';
+      showErr('');
+      try {
+        const bmp = await createImageBitmap(file);
+        if (detector) {
+          try {
+            const hits = await detector.detect(bmp);
+            if (hits && hits[0] && hits[0].rawValue) return handleCode(hits[0].rawValue.trim(), true);
+          } catch (e) {}
+        }
+        const tests = [
+          [0, 0, bmp.width, bmp.height, 1200, 36, false],
+          [0, 0, bmp.width, bmp.height, 1200, 36, true],
+          [bmp.width * 0.2, bmp.height * 0.2, bmp.width * 0.6, bmp.height * 0.6, 850, 36, true],
+        ];
+        for (const [sx, sy, sw, sh, t, p, b] of tests) {
+          const img = getPaddedImageData(bmp, sx, sy, sw, sh, t, p, b);
+          const hit = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+          if (hit && hit.data) return handleCode(hit.data.trim(), true);
+        }
+        showErr('Không đọc được mã QR trong ảnh.');
+      } catch (e) {
+        showErr('Không đọc được ảnh vừa chọn.');
+      }
+    }
+
+    function submitManual(e) {
+      e.preventDefault();
+      const inp = document.getElementById('manualCode');
+      const code = inp.value.trim();
+      if (!code) return;
+      inp.value = '';
+      handleCode(code, true);
+    }
+
+    function renderHistory() {
+      if (localHistory.length === 0) return;
+      document.getElementById('historyCard').style.display = 'block';
+      document.getElementById('historyList').innerHTML = localHistory.slice(0, 8).map((it) => {
+        const cls = !it.found ? 'badge-err' : it.duplicate ? 'badge-dup' : 'badge-ok';
+        const tag = !it.found ? 'Chưa khớp' : it.duplicate ? 'Trùng' : it.sourceType;
+        return '<div class="history-item"><span class="' + cls + '">' + tag + '</span> · <span class="mono">' +
+          it.code + '</span>' + (it.name ? (' · ' + it.name) : '') + '</div>';
+      }).join('');
+    }
+
+    function handleCode(code, bypassCooldown) {
+      const now = Date.now();
+      if (!bypassCooldown && code === lastCode && now - lastTime < 2200) return;
+      lastCode = code; lastTime = now;
+      showErr('');
+      showFlash('Đang lưu: ' + code, 'dup');
+
+      callGas({
+        action: 'scan',
+        payload: {
+          code: code,
+          location: document.getElementById('defaultLoc').value.trim(),
+          scanner: document.getElementById('scannerName').value.trim(),
+        },
+      })
+        .then((res) => {
+          lastRow = res.rowNumber;
+          refreshStats();
+          localHistory.unshift(res);
+          renderHistory();
+          document.getElementById('resultCard').style.display = 'block';
+
+          if (!res.found) {
+            beep('err'); showFlash('Chưa khớp: ' + res.code, 'err');
+            document.getElementById('resStatus').innerHTML = '<span class="badge-err">Chưa có trong TSCĐ/CCDC (dòng ' + res.rowNumber + ')</span>';
+          } else if (res.duplicate) {
+            beep('dup'); showFlash('Trùng lần ' + res.duplicateCount + ': ' + res.code, 'dup');
+            document.getElementById('resStatus').innerHTML = '<span class="badge-dup">Trùng lần ' + res.duplicateCount + ' · ' + res.sourceType + ' (dòng ' + res.rowNumber + ')</span>';
+          } else {
+            beep('ok'); showFlash('✓ ' + res.code + (res.name ? (' · ' + res.name) : ''), 'ok');
+            document.getElementById('resStatus').innerHTML = '<span class="badge-ok">Đã khớp ' + res.sourceType + ' (dòng ' + res.rowNumber + ')</span>';
+          }
+          document.getElementById('resName').textContent = res.name || res.code;
+          document.getElementById('resMeta').textContent =
+            [res.code, res.department, res.custodian, res.value ? ('NG: ' + res.value) : ''].filter(Boolean).join(' · ');
+          document.getElementById('editLoc').value = res.location || '';
+          document.getElementById('editCond').value = 'Đang sử dụng';
+          document.getElementById('editNote').value = '';
+        })
+        .catch((err) => {
+          beep('err');
+          showErr('Lỗi ghi Google Sheets: ' + err.message);
+        });
+    }
+
+    function saveEdit() {
+      if (!lastRow) return;
+      const btn = document.getElementById('btnSaveEdit');
+      btn.textContent = 'Đang lưu...';
+      callGas({
+        action: 'update',
+        rowNumber: lastRow,
+        updates: {
+          location: document.getElementById('editLoc').value,
+          condition: document.getElementById('editCond').value,
+          note: document.getElementById('editNote').value,
+        },
+      })
+        .then(() => {
+          btn.textContent = 'Đã cập nhật';
+          setTimeout(() => { btn.textContent = 'Lưu cập nhật'; }, 1500);
+        })
+        .catch((err) => {
+          btn.textContent = 'Lưu cập nhật';
+          showErr('Lỗi cập nhật: ' + err.message);
+        });
+    }
+
+    function pickExcel(sheetName) {
+      targetExcelSheet = sheetName;
+      document.getElementById('excelInput').click();
+    }
+
+    function handleExcelFile(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      input.value = '';
+      const okEl = document.getElementById('uploadOk');
+      const errEl = document.getElementById('uploadErr');
+      errEl.style.display = 'none';
+      okEl.style.display = 'block';
+      okEl.textContent = 'Đang đọc file ' + file.name + '...';
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', blankrows: false, raw: false })
+            .filter((r) => r.some((c) => String(c || '').trim() !== ''));
+          if (rows.length < 2) {
+            okEl.style.display = 'none';
+            errEl.textContent = 'File không có dữ liệu hợp lệ.';
+            errEl.style.display = 'block';
+            return;
+          }
+          okEl.textContent = 'Đang nạp ' + (rows.length - 1) + ' dòng vào tab ' + targetExcelSheet + '...';
+          callGas({
+            action: 'upload',
+            sheetName: targetExcelSheet,
+            rows: rows,
+            clearOld: targetExcelSheet !== 'Scan',
+          })
+            .then((res) => {
+              okEl.textContent = 'Xong! Đã nạp ' + res.rowCount + ' dòng vào tab ' + res.sheetName + '.';
+              refreshStats();
+            })
+            .catch((err) => {
+              okEl.style.display = 'none';
+              errEl.textContent = 'Lỗi upload: ' + err.message;
+              errEl.style.display = 'block';
+            });
+        } catch (err) {
+          okEl.style.display = 'none';
+          errEl.textContent = 'Không đọc được file Excel: ' + err.message;
+          errEl.style.display = 'block';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+  </script>
+</body>
+</html>
